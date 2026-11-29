@@ -1,0 +1,58 @@
+name: of-alerts ci
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify package layout & syntax
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lua5.4
+          test -f Benchfile.spec
+          test -f main.lua
+          luac5.4 -p Benchfile.spec
+          find . -name '*.lua' -not -path './.git/*' -print0 | xargs -0 -r -n1 luac5.4 -p
+          find . -name '*.sh' -not -path './.git/*' -print0 | xargs -0 -r -n1 sh -n
+          test -f records/events.lua
+          test -f skills/of-alerts/SKILL.md
+          test -f tests/run.sh
+
+      - name: Pure-Lua unit smoke
+        run: |
+          lua5.4 -e '
+            package.path = "./?.lua;" .. package.path
+            local norm   = require("lib.normalize")
+            local dedup  = require("lib.dedup")
+            local route  = require("lib.route")
+            local policy = require("lib.policy")
+            local fold   = require("lib.fold")
+            local sig = norm.normalize("generic", { title = "Queue stalled", scope = "billing", severity = "high" })
+            assert(sig.authority == "untrusted_signal")
+            assert(type(sig.fingerprint) == "string" and #sig.fingerprint > 0)
+            local d = dedup.evaluate({}, sig, { now = 1000 })
+            assert(d.decision == "open" and d.wakeup == true)
+            local cfg = { default_owner = "acme_obs", active_positions = { "acme_obs" }, rules = {} }
+            assert(route.validate_config(cfg).ok == true)
+            local rt = route.route(sig, cfg)
+            assert(rt.owner == "acme_obs")
+            local pol = policy.evaluate(sig, rt, {})
+            assert(pol.effective_tier == 1)
+            local proj = fold.project({}, { now = 1000 })
+            assert(type(proj.open) == "table")
+            print("OF-ALERTS PURE-LUA SMOKE: PASS")
+          '
