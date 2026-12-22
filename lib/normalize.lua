@@ -301,7 +301,8 @@ local function normalize_grafana(raw, max_bytes)
 
   local raw_body = table.concat(body_parts, "\n")
   local scope = labels.namespace or labels.folder or raw.folderTitle or ""
-  local entity = labels.pod or labels.service or labels.instance or raw.ruleUid or ""
+  -- One rule fires once per host: without the host, a second host is a duplicate of the first and wakes nobody.
+  local entity = labels.pod or labels.service or labels.instance or labels.host or raw.ruleUid or ""
 
   return {
     source      = "grafana",
