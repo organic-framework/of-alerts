@@ -1,6 +1,6 @@
 package {
   name    = "of-alerts",
-  version = "0.1.0",
+  version = "0.1.1",
   summary = "External alert normalization, dedup/flap/storm suppression, active-position routing, bounded autonomy tiers, and append-only event folding",
   license = "Apache-2.0",
   main    = "main.lua",

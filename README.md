@@ -9,7 +9,7 @@ All alert domain logic lives in pure Lua inside this standalone package with zer
 ```lua
 package "of-alerts" {
   git = "https://github.com/organic-framework/of-alerts.git",
-  tag = "v0.1.0",
+  tag = "v0.1.1",
 }
 ```
 
@@ -22,7 +22,7 @@ of-rs bench check   --project /path/to/org
 
 ## Package Layout
 
-- `Benchfile.spec` / `main.lua` — optional package manifest (`0.1.0`), settings, command bindings, and `of-alerts` skill export.
+- `Benchfile.spec` / `main.lua` — optional package manifest (`0.1.1`), settings, command bindings, and `of-alerts` skill export.
 - `records/events.lua` — canonical append-only events:
   - `of.signal_received` (always `authority = "untrusted_signal"`)
   - `of.alert_opened`

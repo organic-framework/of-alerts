@@ -33,7 +33,7 @@ def call(mod, fn, args):
 import os
 lock = json.load(open(os.path.join(proj, "Benchfile.lock")))
 pkg_lock = lock.get("packages", lock).get("of-alerts", {})
-assert pkg_lock.get("version") == "0.1.0", f"unexpected version in lock: {pkg_lock} (top keys: {list(lock.keys())})"
+assert pkg_lock.get("version") == "0.1.1", f"unexpected version in lock: {pkg_lock} (top keys: {list(lock.keys())})"
 events_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(sys.argv[3]))), "records", "events.lua")
 events_src = open(events_path).read()
 for req in (
