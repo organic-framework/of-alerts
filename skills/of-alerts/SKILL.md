@@ -41,8 +41,8 @@ When downgraded, **do not attempt remediation**: verify live state via read-only
 
 ## 4. Storm Incidents & Flapping Alerts
 
-- **Coalesced duplicates (`dedup`)** and **flapping alerts (`flap_suppressed`)** are absorbed with zero wakeups. Inspect flapping fingerprints during scheduled review to fix the underlying threshold or root cause.
-- **Storm breaker (`storm`)**: when distinct alerts cross `storm_threshold` within `storm_window_s`, all correlated signals collapse into one storm incident routed to `storm_owner`. Diagnose the shared upstream cause (network, cluster node, shared DB, identity provider) instead of waking individual keepers in parallel.
+- **Coalesced duplicates (`dedup`)** and **flapping alerts (`flap_suppressed`)** are absorbed with zero wakeups. A critical alert is never suppressed as flapping, and a flapping alert that then stays open for `flap_window_s` wakes its owner once. Inspect flapping fingerprints during scheduled review to fix the underlying threshold or root cause.
+- **Storm breaker (`storm`)**: when distinct alerts cross `storm_threshold` within `storm_window_s`, all correlated signals collapse into one storm incident routed to `storm_owner`. A critical alert is counted, but always wakes its own owner. Diagnose the shared upstream cause (network, cluster node, shared DB, identity provider) instead of waking individual keepers in parallel.
 
 ## 5. Routing Hygiene & Pre-Apply Validation
 

@@ -33,7 +33,7 @@ def call(mod, fn, args):
 import os
 lock = json.load(open(os.path.join(proj, "Benchfile.lock")))
 pkg_lock = lock.get("packages", lock).get("of-alerts", {})
-assert pkg_lock.get("version") == "0.1.1", f"unexpected version in lock: {pkg_lock} (top keys: {list(lock.keys())})"
+assert pkg_lock.get("version") == "0.1.2", f"unexpected version in lock: {pkg_lock} (top keys: {list(lock.keys())})"
 events_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(sys.argv[3]))), "records", "events.lua")
 events_src = open(events_path).read()
 for req in (
@@ -231,7 +231,10 @@ st = r4["state"]
 r5 = call("lib.dedup", "evaluate", [st, am_resolved, {**dedup_opts, "now": 1400}])
 assert r5["decision"] == "resolve"
 st = r5["state"]
-r6 = call("lib.dedup", "evaluate", [st, am_pod1, {**dedup_opts, "now": 1500}])
+# A critical alert is never dampened; the same history with a warning is.
+r6c = call("lib.dedup", "evaluate", [json.loads(json.dumps(st)), am_pod1, {**dedup_opts, "now": 1500}])
+assert am_pod1["severity"] == "critical" and r6c["decision"] == "open" and r6c["wakeup"] is True
+r6 = call("lib.dedup", "evaluate", [st, dict(am_pod1, severity="warning"), {**dedup_opts, "now": 1500}])
 assert r6["decision"] == "flap_suppressed" and r6["flapping"] is True and r6["wakeup"] is False
 st = r6["state"]
 
@@ -570,6 +573,17 @@ assert fl_open["alert_id"] == fr3["alert_id"] and fl_open["flapping"] is True an
 assert fl_open["count"] == 3 and fl_open["last_seen_at"] == 10450, f"unexpected flapping state: {fl_open}"
 assert len(flap_proj_mid["sla_breaches"]) == 0, "digest-only flapping alert must not trigger SLA breach"
 assert flap_proj_mid["stats"]["flap_suppressed"] == 2
+
+# If it stays open for the flap window instead, its owner is told once, and the time to answer starts then.
+stay_st = json.loads(json.dumps(flap_st))
+stay_st["open"][flap_sig["fingerprint"]]["last_seen"] = 13990
+fs1, fse1 = record_dedup(stay_st, flap_sig, 14000)
+assert fs1["decision"] == "open" and fs1["wakeup"] is True and fs1["alert_id"] == fr3["alert_id"], fs1
+fs2, fse2 = record_dedup(fs1["state"], flap_sig, 14060)
+assert fs2["decision"] == "dedup" and fs2["wakeup"] is False
+stay = call("lib.fold", "project", [flap_events + [fse1, fse2], {"now": 14100}])["open"][0]
+assert stay["flapping"] is False and stay["digest_only"] is False
+assert stay["sla_deadline"] == 14000 + stay["sla_unacked_s"], stay
 
 fr7, fe7 = record_dedup(flap_st, flap_res, 10500); flap_st = fr7["state"]; flap_events.append(fe7)
 flap_proj_end = call("lib.fold", "project", [flap_events, {"now": 20000}])

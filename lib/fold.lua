@@ -209,6 +209,11 @@ function M.project(events, opts)
           existing.last_seen = ts
           existing.last_seen_at = ts
           existing.renotify_count = (tonumber(existing.renotify_count) or 0) + 1
+          if existing.flapping and pl.flapping ~= true then
+            -- It stays open and its owner hears of it only now, so the time to answer starts now.
+            existing.flapping, existing.digest_only = false, false
+            existing.sla_deadline = ts + (tonumber(existing.sla_unacked_s) or default_sla)
+          end
           if pl.storm_id then
             local sid = tostring(pl.storm_id)
             existing.storm_id = existing.storm_id or sid

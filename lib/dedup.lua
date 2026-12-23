@@ -73,7 +73,7 @@ end
 --   "resolve"         - matching open alert closed on upstream recovery
 --   "noop"            - resolved signal with no matching open alert
 --   "dedup"           - coalesced into existing open alert within coalesce_window_s (0 wakeups)
---   "flap_suppressed" - flapping fingerprint dampened to digest only (0 wakeups)
+--   "flap_suppressed" - flapping fingerprint dampened to digest only (0 wakeups until it stays open for flap_window_s)
 --   "storm"           - storm breaker collapsed >= storm_threshold distinct alerts into 1 storm incident
 --   "open"            - new distinct alert opened (wakes owning keeper per route/policy)
 function M.evaluate(state, signal, opts)
@@ -124,7 +124,10 @@ function M.evaluate(state, signal, opts)
     local age = now - (tonumber(existing.last_seen) or tonumber(existing.opened_at) or 0)
     existing.count = (tonumber(existing.count) or 1) + 1
     existing.last_seen = now
-    if age <= coalesce_window_s or existing.flapping == true then
+    -- An alert that came and went and now stays for a whole flap window is no flapping alert any more: tell its owner.
+    local stays = existing.flapping == true and now - (tonumber(existing.opened_at) or now) >= flap_window_s
+    if stays then existing.flapping = false end
+    if not stays and (age <= coalesce_window_s or existing.flapping == true) then
       return {
         decision    = "dedup",
         wakeup      = false,
@@ -137,7 +140,7 @@ function M.evaluate(state, signal, opts)
         state       = st,
       }
     end
-    -- Past coalesce window on a still-open alert: update and permit re-notification
+    -- Past coalesce window on a still-open alert, or a flapping one that stays: update and permit re-notification
     return {
       decision    = "open",
       wakeup      = true,
@@ -152,10 +155,11 @@ function M.evaluate(state, signal, opts)
     }
   end
 
-  -- 3. Flap dampener (same fingerprint opened/resolved >= flap_threshold times within flap_window_s)
+  -- 3. Flap dampener (same fingerprint opened/resolved >= flap_threshold times within flap_window_s). Never for a
+  -- critical alert: it would stay silent if it stays open.
   local prev_opens, prev_resolves = count_window_transitions(st, fp, now, flap_window_s)
   local opens_now = prev_opens + 1
-  if opens_now >= flap_threshold and prev_resolves >= (flap_threshold - 1) then
+  if sig.severity ~= "critical" and opens_now >= flap_threshold and prev_resolves >= (flap_threshold - 1) then
     -- Reuse the fingerprint's last stable alert_id rather than inventing an orphan alert_id
     -- that would match nothing on `of.alert_deduped` replay.
     local alert_id = st.last_alert_id[fp] or next_id(st, "alert")
@@ -186,10 +190,11 @@ function M.evaluate(state, signal, opts)
     }
   end
 
-  -- 4. Storm breaker (>= storm_threshold distinct open alerts fired within storm_window_s)
+  -- 4. Storm breaker (>= storm_threshold distinct open alerts fired within storm_window_s). It counts a critical alert
+  -- but never takes it: a critical alert always wakes its own owner.
   local recent_fps = sorted_recent_open_fps(st, now, storm_window_s)
   local recent_distinct = #recent_fps + 1 -- includes current new distinct fingerprint
-  if recent_distinct >= storm_threshold then
+  if recent_distinct >= storm_threshold and sig.severity ~= "critical" then
     local storm = st.active_storm
     local storm_new = false
 
