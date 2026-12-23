@@ -181,10 +181,41 @@ local function hash64_hex(input)
   return string.format("%08x%08x", h1, h2)
 end
 
+-- Sources whose labels say what is broken. Two alerts of one rule that differ in a label are two alerts, and a warning
+-- that turns critical is a new one: with a fingerprint over a few chosen labels the second would wake nobody.
+local LABELED_SOURCES = { alertmanager = true, grafana = true }
+
+-- Labels whose value ends in the hash of a pod or in the number of a run: a restart or the next run is the same alert.
+local CHURNING_LABELS = { pod = true, pod_name = true, exported_pod = true, replicaset = true, job_name = true }
+
+-- Labels that say who measured, or which copy of a pod or which run it was, never what is broken.
+local IGNORED_LABELS = {
+  uid = true, pod_ip = true, container_id = true, prometheus_replica = true, job_id = true, run_id = true, run_url = true,
+}
+
+local function labels_key(labels)
+  local parts = {}
+  for _, name in ipairs(sorted_keys(labels)) do
+    -- Beside a pod, `instance` is the address of that pod or of the exporter that reports it, and moves with a restart.
+    local ignored = IGNORED_LABELS[name] or (name == "instance" and is_nonempty(labels.pod))
+    if not ignored then
+      local value = tostring(labels[name])
+      if CHURNING_LABELS[name] then value = M.strip_volatile(value) end
+      parts[#parts + 1] = string.format("%s=%d:%s", name, #value, value)
+    end
+  end
+  return table.concat(parts, ",")
+end
+
 -- Deterministic deduplication fingerprint for any normalized signal.
 function M.fingerprint(signal)
   local sig = type(signal) == "table" and signal or {}
   local source = string.lower(trim(tostring(sig.source or "generic")))
+  if LABELED_SOURCES[source] and type(sig.labels) == "table" and next(sig.labels) ~= nil then
+    -- The severity counts as a label only: without that label a resolve is normalized to another severity than the alert,
+    -- and would close nothing.
+    return hash64_hex(table.concat({ source, tostring(sig.alert_key or sig.title or ""), labels_key(sig.labels) }, "|"))
+  end
   local scope  = M.strip_volatile(tostring(sig.scope or sig.channel or ""))
   local entity = M.strip_volatile(tostring(sig.canonical_entity or sig.entity or ""))
   local key    = M.strip_volatile(tostring(sig.alert_key or sig.title or ""))

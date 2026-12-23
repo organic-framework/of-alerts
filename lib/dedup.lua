@@ -186,10 +186,11 @@ function M.evaluate(state, signal, opts)
     }
   end
 
-  -- 4. Storm breaker (>= storm_threshold distinct open alerts fired within storm_window_s)
+  -- 4. Storm breaker (>= storm_threshold distinct open alerts fired within storm_window_s). It counts a critical alert
+  -- but never takes it: a critical alert always wakes its own owner.
   local recent_fps = sorted_recent_open_fps(st, now, storm_window_s)
   local recent_distinct = #recent_fps + 1 -- includes current new distinct fingerprint
-  if recent_distinct >= storm_threshold then
+  if recent_distinct >= storm_threshold and sig.severity ~= "critical" then
     local storm = st.active_storm
     local storm_new = false
 

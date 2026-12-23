@@ -9,7 +9,7 @@ All alert domain logic lives in pure Lua inside this standalone package with zer
 ```lua
 package "of-alerts" {
   git = "https://github.com/organic-framework/of-alerts.git",
-  tag = "v0.1.1",
+  tag = "v0.1.2",
 }
 ```
 
@@ -22,7 +22,7 @@ of-rs bench check   --project /path/to/org
 
 ## Package Layout
 
-- `Benchfile.spec` / `main.lua` — optional package manifest (`0.1.1`), settings, command bindings, and `of-alerts` skill export.
+- `Benchfile.spec` / `main.lua` — optional package manifest (`0.1.2`), settings, command bindings, and `of-alerts` skill export.
 - `records/events.lua` — canonical append-only events:
   - `of.signal_received` (always `authority = "untrusted_signal"`)
   - `of.alert_opened`
@@ -30,7 +30,7 @@ of-rs bench check   --project /path/to/org
   - `of.alert_routed`
   - `of.alert_action` (`triage`, `auto_remediate`, `verified`, `escalated_to_ask`, `false_positive`, `suppressed`)
   - `of.alert_resolved`
-- `lib/normalize.lua` — pure-Lua normalizers for `alertmanager`, `grafana`, `airflow`, `wazuh`, `ci`, `slack`, and `generic`, deterministic `fingerprint(signal)` (strips volatile pod/ReplicaSet/Job suffixes, timestamps, UUIDs, and hex IDs), and `sanitize_text(text, max_bytes)` (strips ANSI/control chars, neutralizes file-mention syntax, and truncates oversize payloads).
+- `lib/normalize.lua` — pure-Lua normalizers for `alertmanager`, `grafana`, `airflow`, `wazuh`, `ci`, `slack`, and `generic`, deterministic `fingerprint(signal)` (Alertmanager and Grafana: the name and every label, the severity included, without what a restart or the next run changes; the other sources: scope, entity and title without volatile pod/ReplicaSet/Job suffixes, timestamps, UUIDs, and hex IDs), and `sanitize_text(text, max_bytes)` (strips ANSI/control chars, neutralizes file-mention syntax, and truncates oversize payloads).
 - `lib/dedup.lua` — `evaluate(state, signal, opts)` implementing coalesce (`coalesce_window_s`), flap dampener (`flap_threshold`, `flap_window_s`), storm breaker (`storm_threshold`, `storm_window_s`, `storm_owner`), and auto-resolve.
 - `lib/route.lua` — `route(signal, cfg)` priority matcher with active-position verification and `validate_config(cfg)` pre-apply validator (rejects retired/unknown targets, unbounded Tier 2 rules, and custody/money Tier 2 rules).
 - `lib/policy.lua` — `evaluate(signal, route_result, opts)` enforcing Tier 0 (`observe_only`), Tier 1 (`auto_triage`), and Tier 2 (`auto_remediate`) with automatic downgrade to Tier 1 + `escalate_to_ask = true`, plus `build_envelope(alert, route_result, policy_result)` framing untrusted payloads safely for `of send`.

@@ -26,15 +26,9 @@ local resolved = dedup.evaluate(again.state, grafana({ host = "db-east" }, "ok")
 assert(resolved.state.open[east.fingerprint] == nil, "db-east stays open after its resolve")
 assert(resolved.state.open[west.fingerprint] ~= nil, "db-west was closed by db-east's resolve")
 
--- Fingerprints of v0.1.0 that must not move: no host label, or a pod, service or instance that already names the entity.
-local V0_1_0 = {
-  { {}, "4fd0600a32f4606e" },
-  { { pod = "api-59684f744d-dvgv6", host = "db-east" }, "0b6d7b1cccf65d6e" },
-  { { service = "checkout", host = "db-east" }, "f05d00f847cb2926" },
-  { { instance = "10.0.0.7:9100", host = "db-east" }, "ef50c37b997d8eef" },
-}
-for _, case in ipairs(V0_1_0) do
-  local got = grafana(case[1]).fingerprint
-  assert(got == case[2], "expected " .. case[2] .. ", got " .. got)
+-- The host counts also beside a pod, a service or an instance.
+for _, name in ipairs({ "pod", "service", "instance" }) do
+  local on_east, on_west = { host = "db-east", [name] = "checkout" }, { host = "db-west", [name] = "checkout" }
+  assert(grafana(on_east).fingerprint ~= grafana(on_west).fingerprint, "two hosts share a fingerprint beside " .. name)
 end
 print("GRAFANA HOST FINGERPRINT: PASS")

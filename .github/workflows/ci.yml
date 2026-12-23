@@ -35,6 +35,9 @@ jobs:
       - name: Grafana host fingerprint
         run: lua5.4 tests/grafana_host_fingerprint.lua
 
+      - name: Label fingerprint
+        run: lua5.4 tests/label_fingerprint.lua
+
       - name: Pure-Lua unit smoke
         run: |
           lua5.4 -e '
