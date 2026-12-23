@@ -61,6 +61,29 @@ for _, source in ipairs({ "alertmanager", "grafana" }) do
     assert(opened.wakeup and closed.decision == "resolve", source .. ": the resolve was " .. closed.decision)
   end
 end
+-- A prober watches many targets from one pod: each target is an alert of its own.
+local function probe(target)
+  return alert("alertmanager", { pod = "prober-59684f744d-dvgv6", instance = target }).fingerprint
+end
+assert(probe("https://shop.example/health") ~= probe("https://pay.example/health"), "two targets of one prober")
+assert(probe("10.1.0.4:9115") == probe("10.1.0.9:9115") and probe("[fd00::4]:9115") == probe("[fd00::9]:9115"))
+
+-- Comes and goes twice, then stays. A critical alert wakes each time; a warning is quiet until it stayed for an hour.
+for severity, expected in pairs({
+  critical = "open+wake resolve open+wake resolve open+wake dedup dedup dedup",
+  warning = "open+wake resolve open+wake resolve flap_suppressed dedup open+wake dedup",
+}) do
+  local state, got = {}, {}
+  for i, step in ipairs({ { 0 }, { 60, "resolved" }, { 120 }, { 180, "resolved" }, { 240 }, { 300 }, { 3840 }, { 3900 } }) do
+    if i == 7 then state.open[next(state.open)].last_seen = 1000 + 3780 end -- seen each minute in between
+    local signal = alert("alertmanager", { severity = severity })
+    signal.status = step[2] or "firing"
+    local result = dedup.evaluate(state, signal, { now = 1000 + step[1] })
+    state, got[i] = result.state, result.decision .. (result.wakeup and "+wake" or "")
+  end
+  assert(table.concat(got, " ") == expected, severity .. ": " .. table.concat(got, " "))
+end
+
 -- In a storm the warnings become one message; a critical alert still wakes its own owner.
 local state, wakeups = {}, {}
 for i = 1, 8 do

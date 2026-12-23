@@ -196,10 +196,13 @@ local IGNORED_LABELS = {
 local function labels_key(labels)
   local parts = {}
   for _, name in ipairs(sorted_keys(labels)) do
-    -- Beside a pod, `instance` is the address of that pod or of the exporter that reports it, and moves with a restart.
-    local ignored = IGNORED_LABELS[name] or (name == "instance" and is_nonempty(labels.pod))
+    local value = tostring(labels[name])
+    -- Beside a pod, an address in `instance` is that of the pod or of the exporter that reports it, and moves with a
+    -- restart. Anything else there, like a URL, is the target of a prober.
+    local ignored = IGNORED_LABELS[name]
+      or (name == "instance" and is_nonempty(labels.pod)
+        and (value:match("^%d+%.%d+%.%d+%.%d+:%d+$") or value:match("^%[%x*:[%x:]*%]:%d+$")))
     if not ignored then
-      local value = tostring(labels[name])
       if CHURNING_LABELS[name] then value = M.strip_volatile(value) end
       parts[#parts + 1] = string.format("%s=%d:%s", name, #value, value)
     end
